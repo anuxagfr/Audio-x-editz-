@@ -1,0 +1,40 @@
+@import "tailwindcss";
+
+@theme {
+  --color-primary: #090909;
+  --color-secondary: #121212;
+  --color-accent: #1DB954;
+  --color-neon-blue: #00f3ff;
+  --color-neon-purple: #bc13fe;
+}
+
+@layer base {
+  body {
+    @apply bg-primary text-white font-sans antialiased;
+  }
+}
+
+.glass-morphism {
+  @apply bg-white/5 backdrop-blur-md border border-white/10;
+}
+
+.neon-glow {
+  box-shadow: 0 0 15px theme('colors.neon-blue');
+}
+
+.spotify-scrollbar::-webkit-scrollbar {
+  width: 8px;
+}
+
+.spotify-scrollbar::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.spotify-scrollbar::-webkit-scrollbar-thumb {
+  background: #333;
+  border-radius: 4px;
+}
+
+.spotify-scrollbar::-webkit-scrollbar-thumb:hover {
+  background: #444;
+}

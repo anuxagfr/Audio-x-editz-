@@ -1,0 +1,177 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    
+    // ===============================================================
+    // Assumed Data Model
+    // ===============================================================
+    //
+    // Collection: users
+    // Document ID: userId (UID)
+    // Fields:
+    //   - uid: string (required)
+    //   - email: string (required)
+    //   - displayName: string
+    //   - photoURL: string
+    //   - isPremium: bool (required)
+    //   - favorites: list (track IDs)
+    //
+    // Collection: tracks
+    // Document ID: trackId
+    // Fields:
+    //   - id: string (required)
+    //   - title: string (required)
+    //   - artist: string (required)
+    //   - youtubeId: string (required)
+    //   - isPremium: bool
+    //   - downloadUrl: string (premium only)
+    //
+    // ===============================================================
+
+    // Collection: channels
+    // Document ID: channelId
+    // Fields:
+    //   - id: string (required)
+    //   - ownerId: string (required)
+    //   - name: string (required)
+    //   - description: string
+    //   - thumbnail: string
+    //   - banner: string
+    //   - subscribersCount: number
+    //
+    // Collection: uploads
+    // Document ID: uploadId
+    // Fields:
+    //   - id: string (required)
+    //   - creatorId: string (required)
+    //   - channelId: string
+    //   - title: string (required)
+    //   - artist: string
+    //   - url: string (required)
+    //   - type: string (song/video)
+    //
+    // ===============================================================
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+    
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isAuthenticated() && 
+        ((exists(/databases/$(database)/documents/users/$(request.auth.uid)) && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin') ||
+         (request.auth.token.email == "anuraggautam4570@gmail.com" && request.auth.token.email_verified == true));
+    }
+
+    function isCreator() {
+      return isAuthenticated() && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.isCreator == true;
+    }
+
+    function hasPaidCreatorFee() {
+      return isAuthenticated() && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.creatorJoinFeePaid == true;
+    }
+
+    function canUpload() {
+      let userData = get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+      return isAuthenticated() && (userData.creatorJoinFeePaid == true || (userData.uploadCount || 0) < 1);
+    }
+
+    function isValidUser(data) {
+      return data.keys().hasAll(['uid', 'email', 'isPremium']) &&
+             data.uid is string && data.uid == request.auth.uid &&
+             data.email is string &&
+             data.isPremium is bool &&
+             (!('isCreator' in data) || data.isCreator is bool) &&
+             (!('creatorJoinFeePaid' in data) || data.creatorJoinFeePaid is bool) &&
+             (!('uploadCount' in data) || data.uploadCount is number) &&
+             (!('favorites' in data) || data.favorites is list);
+    }
+
+    function isValidChannel(data) {
+      return data.keys().hasAll(['id', 'ownerId', 'name']) &&
+             data.id is string &&
+             data.ownerId is string && data.ownerId == request.auth.uid &&
+             data.name is string && data.name.size() < 100;
+    }
+
+    function isValidUpload(data) {
+      return data.keys().hasAll(['id', 'creatorId', 'title', 'url', 'type']) &&
+             data.id is string &&
+             data.creatorId is string && data.creatorId == request.auth.uid &&
+             data.title is string && data.title.size() < 200 &&
+             data.url is string &&
+             data.type in ['song', 'video'];
+    }
+
+    function isValidTrack(data) {
+      return data.keys().hasAll(['id', 'title', 'artist', 'youtubeId']) &&
+             data.id is string &&
+             data.title is string && data.title.size() < 200 &&
+             data.artist is string && data.artist.size() < 100 &&
+             data.youtubeId is string;
+    }
+
+    // ===============================================================
+    // Rules
+    // ===============================================================
+
+    match /users/{userId} {
+      allow read: if isOwner(userId) || isAdmin();
+      allow create: if isAuthenticated() && isValidUser(request.resource.data) && 
+                      request.resource.data.isPremium == false &&
+                      request.resource.data.isCreator == false;
+      allow update: if isOwner(userId) && isValidUser(request.resource.data) && 
+                      request.resource.data.isPremium == resource.data.isPremium; // Can't change premium status
+      allow update: if isAdmin();
+    }
+
+    match /channels/{channelId} {
+      allow read: if true;
+      allow create: if isCreator() && isValidChannel(request.resource.data);
+      allow update, delete: if isOwner(resource.data.ownerId);
+    }
+
+    match /uploads/{uploadId} {
+      allow read: if true;
+      allow create: if canUpload() && isValidUpload(request.resource.data);
+      allow update, delete: if isOwner(resource.data.creatorId);
+    }
+
+    match /tracks/{trackId} {
+      allow read: if true; // Tracks are public
+      allow write: if isAdmin();
+    }
+
+    match /playlists/{playlistId} {
+      allow read: if isAuthenticated() && request.auth.uid == resource.data.userId;
+      allow create: if isAuthenticated() && request.resource.data.userId == request.auth.uid;
+      allow update: if isAuthenticated() && resource.data.userId == request.auth.uid && request.resource.data.userId == request.auth.uid;
+      allow delete: if isAuthenticated() && resource.data.userId == request.auth.uid;
+    }
+
+    match /activationCodes/{codeId} {
+      allow read: if isAdmin();
+      allow get: if isAuthenticated(); // Allow users to check if a code exists
+      allow create, update, delete: if isAdmin();
+    }
+
+    match /activationRequests/{requestId} {
+      allow read: if isAdmin() || (isAuthenticated() && resource.data.userId == request.auth.uid);
+      allow create: if isAuthenticated() && request.resource.data.userId == request.auth.uid;
+      allow update: if isAdmin();
+      allow delete: if isAdmin();
+    }
+
+    match /settings/{settingId} {
+      allow read: if true; // Publicly readable for maintenance mode check
+      allow write: if isAdmin();
+    }
+  }
+}

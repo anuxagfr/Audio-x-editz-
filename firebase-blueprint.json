@@ -1,0 +1,147 @@
+{
+  "entities": {
+    "users": {
+      "title": "User Profile",
+      "description": "Stores user profile information, subscription status, and creator details.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "description": "Unique user ID from Firebase Auth" },
+        "email": { "type": "string", "format": "email" },
+        "displayName": { "type": "string" },
+        "photoURL": { "type": "string", "format": "uri" },
+        "isPremium": { "type": "boolean" },
+        "isCreator": { "type": "boolean", "description": "Whether the user is a verified creator" },
+        "creatorJoinFeePaid": { "type": "boolean", "description": "Whether the user has paid the creator joining fee" },
+        "uploadCount": { "type": "number", "description": "Number of songs uploaded by the user" },
+        "favorites": { "type": "array", "items": { "type": "string" }, "description": "List of track IDs" }
+      },
+      "required": ["uid", "email", "isPremium"]
+    },
+    "channels": {
+      "title": "Channel",
+      "description": "User-created music channels.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "ownerId": { "type": "string" },
+        "name": { "type": "string" },
+        "description": { "type": "string" },
+        "thumbnail": { "type": "string", "format": "uri" },
+        "banner": { "type": "string", "format": "uri" },
+        "subscribersCount": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "name"]
+    },
+    "uploads": {
+      "title": "User Upload",
+      "description": "Music or videos uploaded by creators.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "creatorId": { "type": "string" },
+        "channelId": { "type": "string" },
+        "title": { "type": "string" },
+        "artist": { "type": "string" },
+        "thumbnail": { "type": "string", "format": "uri" },
+        "url": { "type": "string", "format": "uri" },
+        "type": { "type": "string", "enum": ["song", "video"] },
+        "duration": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "creatorId", "title", "url", "type"]
+    },
+    "tracks": {
+      "title": "Track",
+      "description": "Metadata for music tracks.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "title": { "type": "string" },
+        "artist": { "type": "string" },
+        "thumbnail": { "type": "string", "format": "uri" },
+        "youtubeId": { "type": "string" },
+        "category": { "type": "string" },
+        "isPremium": { "type": "boolean" },
+        "downloadUrl": { "type": "string", "format": "uri" }
+      },
+      "required": ["id", "title", "artist", "youtubeId"]
+    },
+    "playlists": {
+      "title": "Playlist",
+      "description": "User-created custom playlists.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "userId": { "type": "string" },
+        "name": { "type": "string" },
+        "description": { "type": "string" },
+        "trackIds": { "type": "array", "items": { "type": "string" } },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "name", "trackIds"]
+    },
+    "activationCodes": {
+      "title": "Activation Code",
+      "description": "One-time use codes for plan activation.",
+      "type": "object",
+      "properties": {
+        "code": { "type": "string" },
+        "plan": { "type": "string", "enum": ["premium", "creator"] },
+        "isUsed": { "type": "boolean" },
+        "usedBy": { "type": "string" },
+        "usedAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["code", "plan", "isUsed"]
+    },
+    "activationRequests": {
+      "title": "Activation Request",
+      "description": "User requests for plan activation.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "userId": { "type": "string" },
+        "userEmail": { "type": "string" },
+        "plan": { "type": "string", "enum": ["premium", "creator"] },
+        "status": { "type": "string", "enum": ["pending", "completed", "rejected"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "plan", "status"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": "users",
+      "description": "User profile document"
+    },
+    "/tracks/{trackId}": {
+      "schema": "tracks",
+      "description": "Track metadata document"
+    },
+    "/playlists/{playlistId}": {
+      "schema": "playlists",
+      "description": "User playlist document"
+    },
+    "/channels/{channelId}": {
+      "schema": "channels",
+      "description": "Community channel document"
+    },
+    "/uploads/{uploadId}": {
+      "schema": "uploads",
+      "description": "User uploaded song or video"
+    },
+    "/activationCodes/{codeId}": {
+      "schema": "activationCodes",
+      "description": "Plan activation codes"
+    },
+    "/activationRequests/{requestId}": {
+      "schema": "activationRequests",
+      "description": "User requests for activation"
+    },
+    "/settings/{settingId}": {
+      "schema": "object",
+      "description": "Global platform settings"
+    }
+  }
+}
