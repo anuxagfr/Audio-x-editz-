@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { BrowserRouter as Router, Routes, Route } from 'react-router-dom';
+import { Routes, Route, Navigate } from 'react-router-dom';
 import Sidebar from './components/Sidebar';
 import MobileNav from './components/MobileNav';
 import Header from './components/Header';
@@ -16,14 +16,12 @@ import Communities from './pages/Communities';
 import CreatorDashboard from './pages/CreatorDashboard';
 import Settings from './pages/Settings';
 import { Track } from './types';
-import { useDownloads } from './context/DownloadContext';
 import { useAuth } from './context/AuthContext';
 import { db } from './firebase';
 import { doc, getDoc, updateDoc, onSnapshot } from 'firebase/firestore';
 import FullPlayer from './components/FullPlayer';
-import Downloads from './pages/Downloads';
-import YoutubeDownloader from './pages/YoutubeDownloader';
 import Admin from './pages/Admin';
+import Login from './pages/Login';
 import { Settings as SettingsIcon } from 'lucide-react';
 import { AnimatePresence } from 'motion/react';
 import ReactPlayer from 'react-player';
@@ -32,16 +30,15 @@ import { cn } from './lib/utils';
 const Player = ReactPlayer as any;
 
 export default function App() {
-  const { user } = useAuth();
-  const { getDownloadUrl, isDownloaded } = useDownloads();
+  const { user, loading } = useAuth();
   const [playerUrl, setPlayerUrl] = useState<string>('');
   const [currentTrack, setCurrentTrack] = useState<Track | null>({
-    id: '1',
-    title: 'Midnight City (Slowed + Reverb)',
-    artist: 'AudioXEditz',
+    id: 'dQw4w9WgXcQ',
+    title: 'Discovery Mix',
+    artist: 'AudioX',
     thumbnail: 'https://picsum.photos/seed/music1/400/400',
     youtubeId: 'dQw4w9WgXcQ',
-    duration: '4:20',
+    duration: 'YouTube',
     isPremium: true
   });
   const [isPlaying, setIsPlaying] = useState(false);
@@ -52,7 +49,7 @@ export default function App() {
   const [isLooping, setIsLooping] = useState(false);
   const [isShuffled, setIsShuffled] = useState(false);
   const [isPlayerReady, setIsPlayerReady] = useState(false);
-  const [showVideo, setShowVideo] = useState(true);
+  const [showVideo, setShowVideo] = useState(false);
   const [videoRect, setVideoRect] = useState<{ top: number, left: number, width: number, height: number } | null>(null);
   const [globalSettings, setGlobalSettings] = useState({
     maintenanceMode: false,
@@ -62,7 +59,8 @@ export default function App() {
   });
   const [queue, setQueue] = useState<Track[]>([]);
   const [currentIndex, setCurrentIndex] = useState(-1);
-  const [isAutoplay, setIsAutoplay] = useState(false);
+  const [isAutoplay, setIsAutoplay] = useState(true);
+  const [isDragging, setIsDragging] = useState(false);
 
   useEffect(() => {
     const unsubSettings = onSnapshot(doc(db, 'settings', 'global'), (docSnap) => {
@@ -84,25 +82,12 @@ export default function App() {
   const lastToggleTime = useRef<number>(0);
 
   useEffect(() => {
-    const updateUrl = async () => {
-      if (!currentTrack) {
-        setPlayerUrl('');
-        return;
-      }
-
-      if (isDownloaded(currentTrack.id)) {
-        const localUrl = await getDownloadUrl(currentTrack.id);
-        if (localUrl) {
-          setPlayerUrl(localUrl);
-          return;
-        }
-      }
-      
+    if (!currentTrack) {
+      setPlayerUrl('');
+    } else {
       setPlayerUrl(`https://www.youtube.com/watch?v=${currentTrack.youtubeId}`);
-    };
-
-    updateUrl();
-  }, [currentTrack, isDownloaded, getDownloadUrl]);
+    }
+  }, [currentTrack]);
 
   const handlePlayTrack = (track: Track, newQueue?: Track[]) => {
     if (newQueue && newQueue.length > 0) {
@@ -117,10 +102,12 @@ export default function App() {
       setCurrentIndex(index !== -1 ? index : 0);
     }
     
-    setIsPlayerReady(false);
-    setCurrentTrack(track);
     setIsPlaying(true);
+    setCurrentTrack(track);
+    setIsPlayerReady(false); // Force re-ready logic
+    setShowVideo(false);
     setPlayed(0);
+    setDuration(0);
 
     // Update Recently Played
     if (user) {
@@ -154,8 +141,83 @@ export default function App() {
     }
   };
 
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      // Don't trigger if user is typing in an input
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+
+      switch (e.code) {
+        case 'Space':
+          e.preventDefault();
+          handleTogglePlay();
+          break;
+        case 'ArrowRight':
+          handleSeek(Math.min(played + 0.05, 0.999999));
+          break;
+        case 'ArrowLeft':
+          handleSeek(Math.max(played - 0.05, 0));
+          break;
+        case 'ArrowUp':
+          e.preventDefault();
+          setVolume(prev => Math.min(prev + 0.1, 1));
+          break;
+        case 'ArrowDown':
+          e.preventDefault();
+          setVolume(prev => Math.max(prev - 0.1, 0));
+          break;
+        case 'KeyN':
+          if (e.shiftKey) handleNext();
+          break;
+        case 'KeyP':
+          if (e.shiftKey) handlePrevious();
+          break;
+        case 'KeyM':
+          setVolume(prev => prev > 0 ? 0 : 0.8);
+          break;
+        case 'KeyF':
+          setIsFullPlayerOpen(prev => !prev);
+          break;
+        case 'KeyL':
+          setIsLooping(prev => !prev);
+          break;
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [played, isFullPlayerOpen]);
+
+  useEffect(() => {
+    let interval: any;
+    if (isPlaying && currentTrack && isPlayerReady) {
+      interval = setInterval(() => {
+        if (playerRef.current) {
+          try {
+            const internal = playerRef.current.getInternalPlayer();
+            if (internal && typeof internal.getPlayerState === 'function') {
+              const state = internal.getPlayerState();
+              // YT.PlayerState.PLAYING is 1, BUFFERING is 3
+              if (state !== 1 && state !== 3) {
+                if (typeof internal.playVideo === 'function') {
+                  internal.playVideo();
+                }
+              }
+            }
+          } catch (e) {
+            // Silently ignore player API errors
+          }
+        }
+      }, 2000);
+    }
+    return () => {
+      if (interval) clearInterval(interval);
+    };
+  }, [isPlaying, currentTrack, isPlayerReady]);
+
   const handleProgress = (state: any) => {
-    setPlayed(state.played);
+    if (!isDragging) {
+      setPlayed(state.played);
+    }
     if (!duration && playerRef.current) {
       try {
         if (typeof playerRef.current.getDuration === 'function') {
@@ -237,6 +299,14 @@ export default function App() {
     }
   };
 
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-primary flex items-center justify-center">
+        <div className="w-8 h-8 border-4 border-accent border-t-transparent rounded-full animate-spin" />
+      </div>
+    );
+  }
+
   return (
     <div className="min-h-screen bg-primary text-white font-sans selection:bg-accent selection:text-black">
       {/* Maintenance Mode Overlay */}
@@ -274,17 +344,17 @@ export default function App() {
             {currentTrack && (
               <div 
                 className={cn(
-                  "fixed transition-all duration-500 z-[110] overflow-hidden bg-black",
+                  "fixed transition-all duration-500 z-[110] overflow-hidden bg-black rounded-2xl",
                   isFullPlayerOpen && showVideo && videoRect
-                    ? "rounded-2xl shadow-2xl" 
-                    : "opacity-0 pointer-events-none -left-[2000px] w-[300px] h-[300px]"
+                    ? "shadow-2xl opacity-100" 
+                    : "opacity-[0.001] pointer-events-none w-[200px] h-[200px] -left-[1000px] top-0"
                 )}
                 style={isFullPlayerOpen && showVideo && videoRect ? {
                   top: videoRect.top,
                   left: videoRect.left,
                   width: videoRect.width,
                   height: videoRect.height,
-                } : undefined}
+                } : {}}
               >
                 <Player
                   ref={playerRef}
@@ -292,22 +362,21 @@ export default function App() {
                   playing={isPlaying}
                   volume={volume}
                   loop={isLooping}
+                  progressInterval={100}
                   onProgress={handleProgress}
+                  onDuration={(d) => setDuration(d)}
                   onEnded={() => isAutoplay ? handleNext() : setIsPlaying(false)}
-                  onReady={handleReady}
-                  onStart={() => {
-                    console.log("Player started playing");
+                  onReady={(p: any) => {
+                    handleReady();
+                    if (isPlaying) {
+                      const internal = p.getInternalPlayer();
+                      if (internal && internal.playVideo) {
+                        internal.playVideo();
+                      }
+                    }
                   }}
-                  onPlay={() => {
-                    console.log("Player is playing");
-                  }}
-                  onPause={() => {
-                    console.log("Player paused");
-                  }}
-                  onError={(e: any) => {
-                    console.error("Player error:", e);
-                    setIsPlaying(false);
-                  }}
+                  playsinline
+                  onStart={() => setIsPlaying(true)}
                   width="100%"
                   height="100%"
                   config={{
@@ -317,7 +386,11 @@ export default function App() {
                         controls: 0, 
                         modestbranding: 1,
                         rel: 0,
-                        autoplay: 0
+                        autoplay: 1,
+                        iv_load_policy: 3,
+                        disablekb: 1,
+                        origin: window.location.origin,
+                        enablejsapi: 1
                       }
                     }
                   } as any}
@@ -346,11 +419,10 @@ export default function App() {
                   <Route path="/community/channel/:id" element={<CommunityChannelProfile onPlay={(track, q) => handlePlayTrack(track, q)} />} />
                   <Route path="/communities" element={<Communities onPlay={(track, q) => handlePlayTrack(track, q)} />} />
                   <Route path="/creator" element={<CreatorDashboard />} />
-                  <Route path="/downloader" element={<YoutubeDownloader onPlay={(track) => handlePlayTrack(track)} />} />
                   <Route path="/admin" element={<Admin />} />
                   <Route path="/settings" element={<Settings />} />
-                  <Route path="/downloads" element={<Downloads onPlay={(track, q) => handlePlayTrack(track, q)} />} />
                   <Route path="/library" element={<Library onPlay={(track, q) => handlePlayTrack(track, q)} />} />
+                  <Route path="/login" element={user ? <Navigate to="/" replace /> : <Login />} />
                   <Route path="/category/:id" element={<div className="p-8 text-center text-gray-400 mt-20">Category view coming soon...</div>} />
                 </Routes>
               </main>
@@ -366,15 +438,13 @@ export default function App() {
               onSeek={handleSeek}
               volume={volume}
               onVolumeChange={setVolume}
+              duration={duration}
               onNext={handleNext}
               onPrevious={handlePrevious}
-              isLooping={isLooping}
-              onToggleLoop={() => setIsLooping(!isLooping)}
               isShuffled={isShuffled}
               onToggleShuffle={() => setIsShuffled(!isShuffled)}
-              isAutoplay={isAutoplay}
-              onToggleAutoplay={() => setIsAutoplay(!isAutoplay)}
-              duration={duration}
+              isLooping={isLooping}
+              onToggleLoop={() => setIsLooping(!isLooping)}
             />
 
             {/* Full Player Overlay */}
@@ -389,18 +459,16 @@ export default function App() {
                   onSeek={handleSeek}
                   volume={volume}
                   onVolumeChange={setVolume}
+                  duration={duration}
                   onNext={handleNext}
                   onPrevious={handlePrevious}
-                  isLooping={isLooping}
-                  onToggleLoop={() => setIsLooping(!isLooping)}
                   isShuffled={isShuffled}
                   onToggleShuffle={() => setIsShuffled(!isShuffled)}
-                  isAutoplay={isAutoplay}
-                  onToggleAutoplay={() => setIsAutoplay(!isAutoplay)}
-                  duration={duration}
+                  isLooping={isLooping}
+                  onToggleLoop={() => setIsLooping(!isLooping)}
                   showVideo={showVideo}
                   onToggleVideo={() => setShowVideo(!showVideo)}
-                  onUpdateVideoRect={setVideoRect}
+                  setVideoRect={setVideoRect}
                 />
               )}
             </AnimatePresence>

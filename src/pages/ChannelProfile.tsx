@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { Play, Users, Video, Eye, Calendar, ArrowLeft, CheckCircle2, Share2, MoreHorizontal, Loader2, Music } from 'lucide-react';
+import { Play, Users, Video, Eye, Calendar, ArrowLeft, CheckCircle2, MoreHorizontal, Loader2, Music } from 'lucide-react';
 import axios from 'axios';
 import { Track, Channel } from '../types';
 import TrackCard from '../components/TrackCard';

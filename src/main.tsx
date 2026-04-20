@@ -4,7 +4,7 @@ import App from './App.tsx';
 import ErrorBoundary from './components/ErrorBoundary';
 import { AuthProvider } from './context/AuthContext';
 import { PlaylistProvider } from './context/PlaylistContext';
-import { DownloadProvider } from './context/DownloadContext';
+import { NotificationProvider } from './context/NotificationContext';
 import { BrowserRouter as Router } from 'react-router-dom';
 import './index.css';
 
@@ -12,13 +12,13 @@ createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <ErrorBoundary>
       <AuthProvider>
-        <PlaylistProvider>
-          <DownloadProvider>
+        <NotificationProvider>
+          <PlaylistProvider>
             <Router>
               <App />
             </Router>
-          </DownloadProvider>
-        </PlaylistProvider>
+          </PlaylistProvider>
+        </NotificationProvider>
       </AuthProvider>
     </ErrorBoundary>
   </StrictMode>,

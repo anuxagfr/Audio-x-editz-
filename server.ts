@@ -4,7 +4,6 @@ import path from "path";
 import { fileURLToPath } from "url";
 import dotenv from "dotenv";
 import { GoogleGenAI } from "@google/genai";
-import ytdl from "@distube/ytdl-core";
 import Stripe from "stripe";
 
 dotenv.config();
@@ -130,59 +129,6 @@ async function startServer() {
     res.json({ received: true });
   });
 
-  // Lyrics Endpoint using Gemini
-  app.get("/api/lyrics", async (req, res) => {
-    const { title, artist } = req.query;
-    if (!title || !artist) {
-      return res.status(400).json({ error: "Title and artist are required" });
-    }
-
-    const apiKey = process.env.GEMINI_API_KEY;
-    if (!apiKey || apiKey === "MY_GEMINI_API_KEY") {
-      console.error("Gemini API Key is missing or invalid");
-      return res.status(500).json({ error: "Lyrics service unavailable (API Key missing)" });
-    }
-
-    try {
-      const result = await ai.models.generateContent({
-        model: "gemini-1.5-flash",
-        contents: [{ role: 'user', parts: [{ text: `Find the lyrics for the song "${title}" by "${artist}". Return ONLY the lyrics text. If you cannot find them, return "Lyrics not found."` }] }],
-      });
-      
-      const lyrics = result.text || "Lyrics not found.";
-      res.json({ lyrics });
-    } catch (error) {
-      console.error("Gemini Lyrics Error:", error);
-      res.status(500).json({ error: "Failed to fetch lyrics" });
-    }
-  });
-
-  // Artist Biography Endpoint using Gemini
-  app.get("/api/artist/bio", async (req, res) => {
-    const { name } = req.query;
-    if (!name) {
-      return res.status(400).json({ error: "Artist name is required" });
-    }
-
-    const apiKey = process.env.GEMINI_API_KEY;
-    if (!apiKey || apiKey === "MY_GEMINI_API_KEY") {
-      return res.status(500).json({ error: "Biography service unavailable" });
-    }
-
-    try {
-      const result = await ai.models.generateContent({
-        model: "gemini-1.5-flash",
-        contents: [{ role: 'user', parts: [{ text: `Write a short, engaging biography (2-3 paragraphs) for the music artist "${name}". Focus on their style, impact, and notable characteristics. If they are a niche YouTube creator, describe their contribution to the "slowed + reverb" or "audio edit" community. Return ONLY the biography text.` }] }],
-      });
-      
-      const bio = result.text || "Biography not available.";
-      res.json({ bio });
-    } catch (error) {
-      console.error("Gemini Bio Error:", error);
-      res.status(500).json({ error: "Failed to fetch biography" });
-    }
-  });
-
   // YouTube YouTube API Proxy (to keep key secret)
   app.get("/api/youtube/search", async (req, res) => {
     const { q, maxResults = 10, videoDuration, publishedAfter, order = 'relevance', type = 'video' } = req.query;
@@ -255,121 +201,123 @@ async function startServer() {
 const videoInfoCache = new Map<string, { info: any, timestamp: number }>();
 const CACHE_TTL = 1000 * 60 * 60; // 1 hour
 
-const USER_AGENTS = [
-  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36',
-  'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36',
-  'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36',
-  'Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:123.0) Gecko/20100101 Firefox/123.0',
-  'Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:123.0) Gecko/20100101 Firefox/123.0'
-];
+// Spotify Token Cache
+let spotifyToken: { token: string, expires: number } | null = null;
 
-const getRandomUserAgent = () => USER_AGENTS[Math.floor(Math.random() * USER_AGENTS.length)];
-
-// YouTube Audio Download/Stream Proxy
-app.get("/api/download", async (req, res) => {
-  const { id } = req.query;
-  if (!id || typeof id !== 'string') {
-    return res.status(400).json({ error: "Video ID is required" });
+const getSpotifyToken = async () => {
+  if (spotifyToken && Date.now() < spotifyToken.expires) {
+    return spotifyToken.token;
   }
 
-  if (!ytdl.validateID(id)) {
-    return res.status(400).json({ error: "Invalid YouTube Video ID" });
+  const clientId = process.env.SPOTIFY_CLIENT_ID;
+  const clientSecret = process.env.SPOTIFY_CLIENT_SECRET;
+
+  if (!clientId || !clientSecret) {
+    throw new Error("Spotify credentials not configured");
   }
 
-  const maxRetries = 3;
-  let retryCount = 0;
+  const response = await fetch("https://accounts.spotify.com/api/token", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/x-www-form-urlencoded",
+      "Authorization": "Basic " + Buffer.from(clientId + ":" + clientSecret).toString("base64"),
+    },
+    body: "grant_type=client_credentials",
+  });
 
-  const attemptDownload = async () => {
-    try {
-      let info;
-      const cached = videoInfoCache.get(id);
-      
-      if (cached && (Date.now() - cached.timestamp < CACHE_TTL)) {
-        info = cached.info;
-      } else {
-        info = await ytdl.getInfo(id, {
-          requestOptions: {
-            headers: {
-              'User-Agent': getRandomUserAgent(),
-              'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8',
-              'Accept-Language': 'en-US,en;q=0.9',
-              'Sec-Fetch-Mode': 'navigate',
-              'Cookie': 'CONSENT=YES+cb.20210328-17-p0.en+FX+417' // Basic consent cookie to bypass some blocks
-            }
-          }
-        });
-        videoInfoCache.set(id, { info, timestamp: Date.now() });
-      }
-      
-      const format = ytdl.chooseFormat(info.formats, { 
-        quality: 'highestaudio', 
-        filter: 'audioonly' 
-      });
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.error_description || "Failed to get Spotify token");
 
-      if (!format) {
-        throw new Error("No suitable audio format found");
-      }
-
-      res.setHeader('Content-Type', 'audio/mpeg');
-      res.setHeader('Content-Disposition', `attachment; filename="${id}.mp3"`);
-      res.setHeader('Accept-Ranges', 'bytes');
-
-      const stream = ytdl(id, { 
-        format,
-        requestOptions: {
-          headers: {
-            'User-Agent': getRandomUserAgent(),
-            'Accept': '*/*',
-            'Range': 'bytes=0-',
-            'Referer': 'https://www.youtube.com/watch?v=' + id,
-            'Cookie': 'CONSENT=YES+cb.20210328-17-p0.en+FX+417'
-          }
-        }
-      });
-
-      stream.on('error', (err) => {
-        console.error("Stream error:", err);
-        if (!res.headersSent) {
-          res.status(500).json({ error: "Streaming failed", details: err.message });
-        }
-      });
-
-      stream.pipe(res);
-
-    } catch (error: any) {
-      if ((error.message?.includes('429') || error.message?.includes('403')) && retryCount < maxRetries) {
-        retryCount++;
-        const delay = Math.pow(2, retryCount) * 1000 + Math.random() * 1000;
-        console.warn(`YouTube error ${error.message?.includes('429') ? '429' : '403'} detected. Retrying in ${Math.round(delay)}ms... (Attempt ${retryCount}/${maxRetries})`);
-        await new Promise(resolve => setTimeout(resolve, delay));
-        return attemptDownload();
-      }
-
-      console.error("Download error:", error);
-      let message = "Failed to stream audio from YouTube";
-      let status = 500;
-
-      if (error.message?.includes('429')) {
-        message = "YouTube is rate-limiting requests. Please try again in a few minutes.";
-        status = 429;
-      } else if (error.message?.includes('403')) {
-        message = "YouTube access forbidden. This video might be restricted or blocked in this region.";
-        status = 403;
-      } else if (error.message?.includes('410') || error.message?.includes('bot')) {
-        message = "YouTube is temporarily blocking the request. Please try again later.";
-      }
-
-      if (!res.headersSent) {
-        res.status(status).json({ 
-          error: message,
-          details: error.message 
-        });
-      }
-    }
+  spotifyToken = {
+    token: data.access_token,
+    expires: Date.now() + (data.expires_in * 1000) - 60000, // Expire 1 min early
   };
 
-  await attemptDownload();
+  return data.access_token;
+};
+
+// Spotify Playlist Tracks Endpoint
+app.get("/api/spotify/playlist", async (req, res) => {
+  const { id } = req.query;
+  if (!id || typeof id !== 'string') {
+    return res.status(400).json({ error: "Playlist ID is required" });
+  }
+
+  try {
+    const token = await getSpotifyToken();
+    const response = await fetch(`https://api.spotify.com/v1/playlists/${id}/tracks?fields=items(track(name,artists(name),album(images)))`, {
+      headers: { "Authorization": `Bearer ${token}` }
+    });
+
+    const data = await response.json();
+    if (!response.ok) return res.status(response.status).json(data);
+
+    const tracks = data.items.map((item: any) => ({
+      title: item.track.name,
+      artist: item.track.artists.map((a: any) => a.name).join(", "),
+      thumbnail: item.track.album.images[0]?.url
+    }));
+
+    res.json({ tracks });
+  } catch (error: any) {
+    console.error("Spotify Error:", error);
+    res.status(500).json({ error: error.message || "Failed to fetch Spotify playlist" });
+  }
 });
+
+// SoundCloud Resolve Endpoint
+app.get("/api/soundcloud/resolve", async (req, res) => {
+  const { url } = req.query;
+  const clientId = process.env.SOUNDCLOUD_CLIENT_ID;
+
+  if (!url || typeof url !== 'string') {
+    return res.status(400).json({ error: "SoundCloud URL is required" });
+  }
+
+  if (!clientId) {
+    return res.status(503).json({ error: "SoundCloud Client ID not configured" });
+  }
+
+  try {
+    const response = await fetch(`https://api-v2.soundcloud.com/resolve?url=${encodeURIComponent(url)}&client_id=${clientId}`);
+    const data = await response.json();
+
+    if (!response.ok) {
+      console.error("SoundCloud API Error Response:", data);
+      return res.status(response.status).json(data);
+    }
+
+    if (data.kind === 'track') {
+      res.json({
+        type: 'track',
+        tracks: [{
+          title: data.title || 'Unknown Title',
+          artist: data.user?.username || 'Unknown Artist',
+          thumbnail: data.artwork_url || data.user?.avatar_url || 'https://picsum.photos/seed/music/200/200'
+        }]
+      });
+    } else if (data.kind === 'playlist') {
+      const tracks = (data.tracks || []).map((t: any) => ({
+        title: t.title || 'Unknown Title',
+        artist: t.user?.username || 'Unknown Artist',
+        thumbnail: t.artwork_url || t.user?.avatar_url || 'https://picsum.photos/seed/music/200/200'
+      }));
+      res.json({
+        type: 'playlist',
+        tracks
+      });
+    } else {
+      res.status(400).json({ error: "Unsupported SoundCloud link type" });
+    }
+  } catch (error: any) {
+    console.error("SoundCloud Resolve Error:", error);
+    res.status(500).json({ 
+      error: "Failed to resolve SoundCloud URL",
+      details: error.message 
+    });
+  }
+});
+
 
   // YouTube Channel Details Endpoint
   app.get("/api/youtube/channel", async (req, res) => {

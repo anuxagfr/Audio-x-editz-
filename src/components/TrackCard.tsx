@@ -1,11 +1,10 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Play, Heart, MoreHorizontal, Crown, Download, Plus, Music, CheckCircle2, Loader2 } from 'lucide-react';
+import { Play, Heart, MoreHorizontal, Crown, Plus, Music, Loader2 } from 'lucide-react';
 import { Track } from '../types';
 import { cn } from '../lib/utils';
 import { useAuth } from '../context/AuthContext';
 import { usePlaylists } from '../context/PlaylistContext';
-import { useDownloads } from '../context/DownloadContext';
 
 interface TrackCardProps {
   track: Track;
@@ -17,12 +16,9 @@ const TrackCard: React.FC<TrackCardProps> = ({ track, onPlay, isActive }) => {
   const navigate = useNavigate();
   const { profile, toggleFavorite } = useAuth();
   const { playlists, addToPlaylist } = usePlaylists();
-  const { downloadTrack, isDownloaded, removeDownload, downloadingIds } = useDownloads();
   const [showPlaylists, setShowPlaylists] = useState(false);
   
   const isFavorite = profile?.favorites?.includes(track.id);
-  const downloaded = isDownloaded(track.id);
-  const isDownloading = downloadingIds.has(track.id);
 
   const handleAddToPlaylist = async (playlistId: string) => {
     try {
@@ -33,26 +29,11 @@ const TrackCard: React.FC<TrackCardProps> = ({ track, onPlay, isActive }) => {
     }
   };
 
-  const handleDownload = async (e: React.MouseEvent) => {
-    e.stopPropagation();
-    
-    if (downloaded) {
-      await removeDownload(track.id);
-      return;
-    }
-
-    try {
-      await downloadTrack(track);
-    } catch (error: any) {
-      console.error("Download failed:", error);
-      alert(`Download failed: ${error.message || "Unknown error"}`);
-    }
-  };
-
   return (
     <div 
+      onClick={() => onPlay(track)}
       className={cn(
-        "group relative p-4 rounded-xl transition-all duration-300 hover:bg-white/5 border border-transparent hover:border-white/5",
+        "group relative p-4 rounded-xl transition-all duration-300 hover:bg-white/5 border border-transparent hover:border-white/5 cursor-pointer",
         isActive && "bg-white/10 border-white/10"
       )}
     >
@@ -67,7 +48,10 @@ const TrackCard: React.FC<TrackCardProps> = ({ track, onPlay, isActive }) => {
         {/* Play Overlay */}
         <div className="absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 transition-all duration-300 flex items-center justify-center backdrop-blur-[2px]">
           <button 
-            onClick={() => onPlay(track)}
+            onClick={(e) => {
+              e.stopPropagation();
+              onPlay(track);
+            }}
             className="w-14 h-14 bg-accent text-black rounded-full flex items-center justify-center shadow-[0_0_30px_rgba(var(--accent-rgb),0.5)] transform scale-90 group-hover:scale-100 transition-all duration-300 hover:scale-110 active:scale-95"
           >
             <Play className="w-7 h-7 fill-current ml-1" />
@@ -87,12 +71,6 @@ const TrackCard: React.FC<TrackCardProps> = ({ track, onPlay, isActive }) => {
         {track.duration && (
           <div className="absolute bottom-2 right-2 bg-black/80 backdrop-blur-md px-1.5 py-0.5 rounded text-[10px] font-bold text-white border border-white/10">
             {track.duration}
-          </div>
-        )}
-
-        {downloaded && (
-          <div className="absolute top-2 right-2 bg-accent p-1 rounded-full shadow-lg">
-            <CheckCircle2 className="w-3 h-3 text-black" />
           </div>
         )}
       </div>
@@ -177,22 +155,6 @@ const TrackCard: React.FC<TrackCardProps> = ({ track, onPlay, isActive }) => {
             >
               <Heart className={cn("w-3.5 h-3.5", isFavorite && "fill-current")} />
               {isFavorite ? 'LIKED' : 'LIKE'}
-            </button>
-
-            <button 
-              onClick={handleDownload}
-              disabled={isDownloading}
-              className={cn(
-                "flex items-center gap-1.5 text-[11px] font-bold transition-all",
-                downloaded ? "text-neon-blue" : "text-gray-500 hover:text-neon-blue"
-              )}
-            >
-              {isDownloading ? (
-                <Loader2 className="w-3.5 h-3.5 animate-spin" />
-              ) : (
-                <Download className="w-3.5 h-3.5" />
-              )}
-              {downloaded ? 'SAVED' : 'OFFLINE'}
             </button>
           </div>
         </div>

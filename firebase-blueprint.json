@@ -108,6 +108,22 @@
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["id", "userId", "plan", "status"]
+    },
+    "notifications": {
+      "title": "Notification",
+      "description": "System or user notifications.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "userId": { "type": "string" },
+        "title": { "type": "string" },
+        "message": { "type": "string" },
+        "type": { "type": "string", "enum": ["info", "success", "warning", "error"] },
+        "read": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "link": { "type": "string" }
+      },
+      "required": ["id", "userId", "title", "message", "read"]
     }
   },
   "firestore": {
@@ -138,6 +154,10 @@
     "/activationRequests/{requestId}": {
       "schema": "activationRequests",
       "description": "User requests for activation"
+    },
+    "/notifications/{notificationId}": {
+      "schema": "notifications",
+      "description": "User notifications"
     },
     "/settings/{settingId}": {
       "schema": "object",

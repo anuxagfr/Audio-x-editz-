@@ -8,7 +8,7 @@ import { useAuth } from '../context/AuthContext';
 import TrackCard from '../components/TrackCard';
 import { MOCK_TRACKS } from '../constants';
 
-const CATEGORIES = ['All', 'Liked Songs', 'Bass Boosted', 'Lo-Fi', 'Slowed & Reverb', '8D Audio', 'Phonk', 'Synthwave'];
+const CATEGORIES = ['All', 'Liked Songs', 'Music', 'Trending', 'New Releases', 'Discovery', 'Radio'];
 
 const DURATION_OPTIONS = [
   { label: 'Any Duration', value: 'any' },
@@ -29,24 +29,38 @@ export default function Search({ onPlay }: { onPlay: (track: Track, queue?: Trac
   const navigate = useNavigate();
   const location = useLocation();
   const { profile } = useAuth();
-  const [searchQuery, setSearchQuery] = useState('');
+  
+  // URL Param Parsing
+  const params = new URLSearchParams(location.search);
+  const q = params.get('q') || '';
+  const category = params.get('category') || 'All';
+  const durationParam = params.get('duration') || 'any';
+  const dateParam = params.get('date') || 'any';
 
+  // Internal states for the UI inputs (to allow typing before searching)
+  const [localSearchQuery, setLocalSearchQuery] = useState(q);
+  
+  // Sync local search query with URL if it changes externally (e.g. from Header)
   useEffect(() => {
-    const params = new URLSearchParams(location.search);
-    const q = params.get('q');
-    if (q) {
-      setSearchQuery(q);
-    }
-  }, [location.search]);
-  const [activeCategory, setActiveCategory] = useState('All');
-  const [duration, setDuration] = useState('any');
-  const [uploadDate, setUploadDate] = useState('any');
+    setLocalSearchQuery(q);
+  }, [q]);
+
   const [showFilters, setShowFilters] = useState(false);
   const [results, setResults] = useState<Track[]>([]);
   const [channels, setChannels] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
   const [topResult, setTopResult] = useState<Track | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  // Function to update URL with new params
+  const updateParams = (newParams: Record<string, string>) => {
+    const nextParams = new URLSearchParams(location.search);
+    Object.entries(newParams).forEach(([key, value]) => {
+      if (value) nextParams.set(key, value);
+      else nextParams.delete(key);
+    });
+    navigate(`/search?${nextParams.toString()}`);
+  };
 
   const getPublishedAfter = (option: string) => {
     if (option === 'any') return undefined;
@@ -73,7 +87,13 @@ export default function Search({ onPlay }: { onPlay: (track: Track, queue?: Trac
   const handleSearch = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     
-    if (activeCategory === 'Liked Songs') {
+    // If e is present, it means it's a manual form submission
+    if (e && localSearchQuery !== q) {
+      updateParams({ q: localSearchQuery });
+      return;
+    }
+
+    if (category === 'Liked Songs') {
       setResults([]);
       setChannels([]);
       return;
@@ -82,24 +102,24 @@ export default function Search({ onPlay }: { onPlay: (track: Track, queue?: Trac
     setLoading(true);
     setError(null);
     try {
-      let query = searchQuery.trim();
-      if (activeCategory !== 'All' && activeCategory !== 'Liked Songs') {
-        query = query ? `${query} ${activeCategory}` : activeCategory;
+      let searchQuery = q.trim();
+      if (category !== 'All' && category !== 'Liked Songs') {
+        searchQuery = searchQuery ? `${searchQuery} ${category}` : category;
       }
       
-      if (!query) {
-        query = "AudioXEditz";
+      if (!searchQuery) {
+        searchQuery = "Music Trending";
       }
 
-      const publishedAfter = getPublishedAfter(uploadDate);
+      const publishedAfter = getPublishedAfter(dateParam);
       
       // Fetch Videos
-      let videoUrl = `/api/youtube/search?q=${encodeURIComponent(query)}&maxResults=12&type=video`;
-      if (duration !== 'any') videoUrl += `&videoDuration=${duration}`;
+      let videoUrl = `/api/youtube/search?q=${encodeURIComponent(searchQuery)}&maxResults=12&type=video`;
+      if (durationParam !== 'any') videoUrl += `&videoDuration=${durationParam}`;
       if (publishedAfter) videoUrl += `&publishedAfter=${publishedAfter}`;
 
       // Fetch Channels
-      let channelUrl = `/api/youtube/search?q=${encodeURIComponent(query)}&maxResults=4&type=channel`;
+      let channelUrl = `/api/youtube/search?q=${encodeURIComponent(searchQuery)}&maxResults=4&type=channel`;
 
       const [videoRes, channelRes] = await Promise.all([
         axios.get(videoUrl),
@@ -117,7 +137,7 @@ export default function Search({ onPlay }: { onPlay: (track: Track, queue?: Trac
         thumbnail: item.snippet.thumbnails.high?.url || item.snippet.thumbnails.default?.url,
         youtubeId: item.id.videoId,
         duration: 'YouTube',
-        category: activeCategory
+        category: category
       }));
 
       setResults(tracks);
@@ -128,9 +148,7 @@ export default function Search({ onPlay }: { onPlay: (track: Track, queue?: Trac
     } catch (err: any) {
       console.error("Error searching YouTube:", err);
       
-      // Fallback to mock tracks for any error to keep the UI functional
-      // Especially for 403 Quota Exceeded
-      if (err.response?.status === 403 || !searchQuery) {
+      if (err.response?.status === 403 || !q) {
         setResults(MOCK_TRACKS);
         setTopResult(MOCK_TRACKS[0]);
         if (err.response?.status === 403) {
@@ -146,16 +164,16 @@ export default function Search({ onPlay }: { onPlay: (track: Track, queue?: Trac
     }
   };
 
-  // Trigger search when filters change or when category changes
+  // Trigger search when URL params change
   useEffect(() => {
     handleSearch();
-  }, [activeCategory, duration, uploadDate]);
+  }, [q, category, durationParam, dateParam]);
 
   // Handle Liked Songs display
   const [likedTracks, setLikedTracks] = useState<Track[]>([]);
   
   useEffect(() => {
-    if (activeCategory === 'Liked Songs' && profile?.favorites) {
+    if (category === 'Liked Songs' && profile?.favorites) {
       const fetchLiked = async () => {
         if (!profile.favorites || profile.favorites.length === 0) {
           setLikedTracks([]);
@@ -192,9 +210,9 @@ export default function Search({ onPlay }: { onPlay: (track: Track, queue?: Trac
       
       fetchLiked();
     }
-  }, [activeCategory, profile?.favorites]);
+  }, [category, profile?.favorites]);
 
-  const displayResults = activeCategory === 'Liked Songs' ? likedTracks : results;
+  const displayResults = category === 'Liked Songs' ? likedTracks : results;
 
   return (
     <div className="p-4 md:p-8 pb-32">
@@ -208,8 +226,8 @@ export default function Search({ onPlay }: { onPlay: (track: Track, queue?: Trac
                 <input 
                   type="text" 
                   placeholder="Search tracks, artists..."
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
+                  value={localSearchQuery}
+                  onChange={(e) => setLocalSearchQuery(e.target.value)}
                   className="w-full bg-white/5 border border-white/10 rounded-full py-2.5 md:py-3 pl-12 pr-4 text-sm focus:outline-none focus:ring-2 focus:ring-accent/50 focus:bg-white/10 transition-all"
                 />
               </form>
@@ -242,10 +260,10 @@ export default function Search({ onPlay }: { onPlay: (track: Track, queue?: Trac
                   {DURATION_OPTIONS.map(opt => (
                     <button
                       key={opt.value}
-                      onClick={() => setDuration(opt.value)}
+                      onClick={() => updateParams({ duration: opt.value })}
                       className={cn(
                         "px-4 py-1.5 rounded-full text-xs font-bold transition-all border",
-                        duration === opt.value
+                        durationParam === opt.value
                           ? "bg-white text-black border-white"
                           : "bg-transparent text-gray-400 border-white/10 hover:border-white/30 hover:text-white"
                       )}
@@ -263,10 +281,10 @@ export default function Search({ onPlay }: { onPlay: (track: Track, queue?: Trac
                   {DATE_OPTIONS.map(opt => (
                     <button
                       key={opt.value}
-                      onClick={() => setUploadDate(opt.value)}
+                      onClick={() => updateParams({ date: opt.value })}
                       className={cn(
                         "px-4 py-1.5 rounded-full text-xs font-bold transition-all border",
-                        uploadDate === opt.value
+                        dateParam === opt.value
                           ? "bg-white text-black border-white"
                           : "bg-transparent text-gray-400 border-white/10 hover:border-white/30 hover:text-white"
                       )}
@@ -280,21 +298,31 @@ export default function Search({ onPlay }: { onPlay: (track: Track, queue?: Trac
           )}
         </div>
 
-        {/* Categories */}
-        <div className="flex items-center gap-3 overflow-x-auto pb-2 spotify-scrollbar">
-          {CATEGORIES.map(category => (
-            <button
-              key={category}
-              onClick={() => setActiveCategory(category)}
-              className={`px-6 py-2 rounded-full text-sm font-bold whitespace-nowrap transition-all ${
-                activeCategory === category 
-                ? 'bg-accent text-black shadow-lg neon-glow' 
-                : 'bg-white/5 text-gray-400 hover:bg-white/10 hover:text-white border border-white/5'
-              }`}
+        <div className="flex items-center gap-4">
+          <div className="relative group w-full md:w-64">
+            <label className="text-[10px] font-black uppercase tracking-[0.2em] text-gray-500 mb-2 block ml-1">
+              Browse Category
+            </label>
+            <select
+              value={category}
+              onChange={(e) => updateParams({ category: e.target.value })}
+              className="w-full bg-white/5 border border-white/10 rounded-xl py-3 px-4 text-sm font-bold text-white outline-none focus:border-accent appearance-none transition-all cursor-pointer hover:bg-white/10"
             >
-              {category}
-            </button>
-          ))}
+              {CATEGORIES.map(opt => (
+                <option key={opt} value={opt} className="bg-secondary text-white">
+                  {opt}
+                </option>
+              ))}
+            </select>
+            <ChevronDown className="absolute right-4 bottom-3.5 w-4 h-4 text-gray-400 pointer-events-none group-focus-within:text-accent transition-colors" />
+          </div>
+          
+          {category === 'Liked Songs' && (
+            <div className="hidden md:flex items-center gap-2 px-4 py-3 bg-accent/10 border border-accent/20 rounded-xl animate-in fade-in slide-in-from-left-2">
+              <CheckCircle2 className="w-4 h-4 text-accent" />
+              <span className="text-sm font-bold text-accent uppercase tracking-wider">Viewing Collection</span>
+            </div>
+          )}
         </div>
 
         {/* Error Banner for Quota */}
@@ -339,7 +367,7 @@ export default function Search({ onPlay }: { onPlay: (track: Track, queue?: Trac
         ) : displayResults.length > 0 ? (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8 mt-4">
             {/* Top Result */}
-            {topResult && activeCategory !== 'Liked Songs' && (
+            {topResult && category !== 'Liked Songs' && (
               <div 
                 onClick={() => onPlay(topResult, displayResults)}
                 className="md:col-span-2 lg:col-span-1 bg-gradient-to-br from-white/10 to-transparent p-10 rounded-[2rem] border border-white/10 group cursor-pointer hover:bg-white/15 transition-all relative overflow-hidden"
@@ -374,8 +402,8 @@ export default function Search({ onPlay }: { onPlay: (track: Track, queue?: Trac
             )}
 
             {/* Browse All Section */}
-            <div className={cn("md:col-span-2", activeCategory === 'Liked Songs' ? "lg:col-span-3" : "lg:col-span-2")}>
-              {channels.length > 0 && activeCategory === 'All' && (
+            <div className={cn("md:col-span-2", category === 'Liked Songs' ? "lg:col-span-3" : "lg:col-span-2")}>
+              {channels.length > 0 && category === 'All' && (
                 <div className="mb-12">
                   <h2 className="text-xl font-bold mb-6">Channels</h2>
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
@@ -406,9 +434,9 @@ export default function Search({ onPlay }: { onPlay: (track: Track, queue?: Trac
                 </div>
               )}
 
-              <h2 className="text-xl font-bold mb-6">{activeCategory === 'Liked Songs' ? 'Your Liked Songs' : 'Search Results'}</h2>
+              <h2 className="text-xl font-bold mb-6">{category === 'Liked Songs' ? 'Your Liked Songs' : 'Search Results'}</h2>
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
-                {(activeCategory === 'Liked Songs' ? displayResults : displayResults.slice(1)).map(track => (
+                {(category === 'Liked Songs' ? displayResults : displayResults.slice(1)).map(track => (
                   <TrackCard 
                     key={track.id} 
                     track={track} 
@@ -423,9 +451,9 @@ export default function Search({ onPlay }: { onPlay: (track: Track, queue?: Trac
             <div className="w-20 h-20 bg-white/5 rounded-full flex items-center justify-center mb-6">
               <SearchIcon className="w-10 h-10 text-gray-500" />
             </div>
-            <h3 className="text-2xl font-bold mb-2">Search for your favorite edits</h3>
+            <h3 className="text-2xl font-bold mb-2">Search for your favorite tracks</h3>
             <p className="text-gray-400 max-w-md">
-              Find slowed & reverb, bass boosted, or any other immersive audio experience directly from YouTube.
+              Find your favorite songs, artists, or any other immersive audio experience directly from YouTube.
             </p>
           </div>
         )}

@@ -1,7 +1,7 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import { auth, db } from '../firebase';
 import { onAuthStateChanged, User, signOut, updateProfile as firebaseUpdateProfile } from 'firebase/auth';
-import { doc, getDoc, setDoc, onSnapshot, getDocFromServer, updateDoc, arrayUnion, arrayRemove } from 'firebase/firestore';
+import { doc, getDoc, setDoc, onSnapshot, getDocFromServer, updateDoc, arrayUnion, arrayRemove, serverTimestamp, collection } from 'firebase/firestore';
 import { UserProfile, Track } from '../types';
 import { handleFirestoreError, OperationType } from '../lib/firestore-errors';
 
@@ -112,6 +112,19 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
               favorites: []
             };
             setDoc(userDocRef, newProfile).catch(err => handleFirestoreError(err, OperationType.CREATE, `users/${currentUser.uid}`));
+            
+            // Create welcome notification
+            const notifRef = doc(collection(db, 'notifications'));
+            setDoc(notifRef, {
+              id: notifRef.id,
+              userId: currentUser.uid,
+              title: 'Welcome to AudioX!',
+              message: 'Thanks for joining the ultimate high-fidelity music experience. Explore tracks, create playlists, and enjoy the bass!',
+              type: 'success',
+              read: false,
+              createdAt: serverTimestamp()
+            }).catch(console.error);
+
             setProfile(newProfile);
           }
           setLoading(false);

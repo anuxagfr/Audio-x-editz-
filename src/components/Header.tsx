@@ -3,20 +3,27 @@ import { Search, Bell, User, LogIn, LogOut, Menu, Settings, ShieldAlert } from '
 import { auth, googleProvider } from '../firebase';
 import { signInWithPopup, signOut } from 'firebase/auth';
 import { useAuth } from '../context/AuthContext';
+import { useNotifications } from '../context/NotificationContext';
 import { Link, useNavigate } from 'react-router-dom';
 import { Logo } from './Logo';
 import { cn } from '../lib/utils';
 
 export default function Header() {
   const { user, profile, logout, isAdmin } = useAuth();
+  const { notifications, unreadCount, markAsRead, markAllAsRead } = useNotifications();
   const navigate = useNavigate();
   const [showUserMenu, setShowUserMenu] = React.useState(false);
+  const [showNotifications, setShowNotifications] = React.useState(false);
   const menuRef = React.useRef<HTMLDivElement>(null);
+  const notifRef = React.useRef<HTMLDivElement>(null);
 
   React.useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
       if (menuRef.current && !menuRef.current.contains(event.target as Node)) {
         setShowUserMenu(false);
+      }
+      if (notifRef.current && !notifRef.current.contains(event.target as Node)) {
+        setShowNotifications(false);
       }
     };
     document.addEventListener('mousedown', handleClickOutside);
@@ -62,34 +69,86 @@ export default function Header() {
           <Logo className="w-6 h-6" />
         </Link>
         
-        <div className="flex-1 max-w-xl hidden sm:block">
+        <div className="flex-1 max-w-xl">
           <form onSubmit={handleSearch} className="relative group">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400 group-focus-within:text-white transition-colors" />
             <input
               type="text"
-              placeholder="Search for tracks..."
+              placeholder="Search YouTube..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full bg-white/5 border border-transparent focus:border-white/10 focus:bg-white/10 rounded-full py-2 pl-10 pr-4 text-sm outline-none transition-all"
+              className="w-full bg-white/5 border border-white/10 focus:border-accent focus:bg-white/10 rounded-full py-1.5 md:py-2 pl-10 pr-4 text-xs md:text-sm outline-none transition-all"
             />
           </form>
         </div>
-        
-        <button 
-          onClick={() => navigate('/search')}
-          className="sm:hidden p-2 text-gray-400 hover:text-white transition-colors"
-        >
-          <Search className="w-5 h-5" />
-        </button>
       </div>
 
       <div className="flex items-center gap-2 md:gap-4">
-        <button 
-          onClick={() => alert("Notifications coming soon!")}
-          className="hidden sm:block p-2 text-gray-400 hover:text-white transition-colors"
-        >
-          <Bell className="w-5 h-5" />
-        </button>
+        {user && (
+          <div className="relative" ref={notifRef}>
+            <button 
+              onClick={() => setShowNotifications(!showNotifications)}
+              className="p-2 text-gray-400 hover:text-white transition-colors relative"
+            >
+              <Bell className="w-5 h-5" />
+              {unreadCount > 0 && (
+                <span className="absolute top-1 right-1 w-4 h-4 bg-accent text-black text-[10px] font-black rounded-full flex items-center justify-center border-2 border-primary">
+                  {unreadCount > 9 ? '9+' : unreadCount}
+                </span>
+              )}
+            </button>
+
+            {showNotifications && (
+              <div className="absolute right-0 top-full mt-2 w-80 sm:w-96 bg-secondary border border-white/10 rounded-2xl shadow-2xl overflow-hidden z-[100] animate-in fade-in slide-in-from-top-2">
+                <div className="p-4 border-b border-white/5 flex items-center justify-between">
+                  <h3 className="font-bold">Notifications</h3>
+                  {unreadCount > 0 && (
+                    <button 
+                      onClick={() => markAllAsRead()}
+                      className="text-[10px] font-black uppercase tracking-widest text-accent hover:underline"
+                    >
+                      Mark all as read
+                    </button>
+                  )}
+                </div>
+                <div className="max-h-[400px] overflow-y-auto spotify-scrollbar">
+                  {notifications.length > 0 ? (
+                    notifications.map((notif) => (
+                      <div 
+                        key={notif.id}
+                        onClick={() => {
+                          markAsRead(notif.id);
+                          if (notif.link) navigate(notif.link);
+                          setShowNotifications(false);
+                        }}
+                        className={cn(
+                          "p-4 border-b border-white/5 hover:bg-white/5 cursor-pointer transition-colors relative",
+                          !notif.read && "bg-white/[0.02]"
+                        )}
+                      >
+                        {!notif.read && (
+                          <div className="absolute left-1 top-1/2 -translate-y-1/2 w-1 h-8 bg-accent rounded-full" />
+                        )}
+                        <p className="text-sm font-bold text-white mb-1">{notif.title}</p>
+                        <p className="text-xs text-gray-400 line-clamp-2">{notif.message}</p>
+                        <p className="text-[10px] text-gray-600 mt-2 uppercase font-bold">
+                          {new Date(notif.createdAt?.seconds * 1000).toLocaleDateString()}
+                        </p>
+                      </div>
+                    ))
+                  ) : (
+                    <div className="p-8 text-center">
+                      <div className="w-12 h-12 bg-white/5 rounded-full flex items-center justify-center mx-auto mb-3">
+                        <Bell className="w-6 h-6 text-gray-500" />
+                      </div>
+                      <p className="text-sm text-gray-500 font-medium">No notifications yet</p>
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
         
         {user ? (
           <div className="flex items-center gap-3 md:pl-4 md:border-l md:border-white/10">

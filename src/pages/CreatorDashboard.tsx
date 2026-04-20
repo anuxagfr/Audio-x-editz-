@@ -1,8 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
-import { db, handleFirestoreError, OperationType } from '../firebase';
+import { db, handleFirestoreError, OperationType, auth, googleProvider } from '../firebase';
 import { doc, updateDoc, setDoc, collection, getDocs, query, where, serverTimestamp } from 'firebase/firestore';
-import { Crown, Upload, Plus, Music, Video, CheckCircle2, AlertCircle, Loader2, DollarSign, LayoutDashboard, Users, X, MoreHorizontal } from 'lucide-react';
+import { signInWithPopup } from 'firebase/auth';
+import { Crown, Upload, Plus, Music, Video, CheckCircle2, AlertCircle, Loader2, DollarSign, LayoutDashboard, Users, X, MoreHorizontal, Sparkles } from 'lucide-react';
 import { cn } from '../lib/utils';
 import { UserUpload, CommunityChannel } from '../types';
 
@@ -12,13 +13,23 @@ export default function CreatorDashboard() {
   const [channel, setChannel] = useState<CommunityChannel | null>(null);
   const [uploads, setUploads] = useState<UserUpload[]>([]);
   const [showUploadModal, setShowUploadModal] = useState(false);
+  const [canvaDesignType, setCanvaDesignType] = useState('Poster');
   const [uploadData, setUploadData] = useState({
     title: '',
     artist: '',
     url: '',
     type: 'song' as 'song' | 'video',
-    thumbnail: ''
+    thumbnail: '',
+    genre: 'Pop',
+    isExplicit: false
   });
+
+  const CANVA_DESIGN_TYPES = [
+    { label: 'Standard Poster', value: 'Poster' },
+    { label: 'YouTube Thumbnail', value: 'YouTubeThumbnail' },
+    { label: 'Social Media Post', value: 'InstagramPost' },
+    { label: 'Square Logo', value: 'SquarePresentation' },
+  ];
 
   useEffect(() => {
     if (user) {
@@ -130,7 +141,32 @@ export default function CreatorDashboard() {
     }
   };
 
-  if (!user) return null;
+  if (!user) {
+    return (
+      <div className="flex flex-col items-center justify-center h-full p-8 text-center max-w-md mx-auto">
+        <div className="w-20 h-20 bg-white/5 rounded-full flex items-center justify-center mb-6">
+          <LayoutDashboard className="w-10 h-10 text-gray-500" />
+        </div>
+        <h1 className="text-3xl font-black tracking-tighter mb-4">Creator Dashboard</h1>
+        <p className="text-gray-400 mb-8">
+          Join our community of artists! Login to create your channel, upload music, and manage your artist profile.
+        </p>
+        <button 
+          onClick={async () => {
+            try {
+              googleProvider.setCustomParameters({ prompt: 'select_account' });
+              await signInWithPopup(auth, googleProvider);
+            } catch (error) {
+              console.error("Login failed", error);
+            }
+          }}
+          className="px-10 py-4 bg-accent text-black font-black rounded-full hover:scale-105 transition-all shadow-xl neon-glow"
+        >
+          Login with Google
+        </button>
+      </div>
+    );
+  }
 
   if (!profile?.isCreator) {
     return (
@@ -296,29 +332,31 @@ export default function CreatorDashboard() {
               </button>
             </div>
 
-            <form onSubmit={handleUpload} className="space-y-6">
-              <div className="space-y-2">
-                <label className="text-xs font-bold text-gray-400 uppercase tracking-wider">Title</label>
-                <input 
-                  type="text" 
-                  required
-                  value={uploadData.title}
-                  onChange={e => setUploadData({...uploadData, title: e.target.value})}
-                  className="w-full bg-black/40 border border-white/10 rounded-xl px-4 py-3 text-sm focus:outline-none focus:border-accent transition-colors"
-                  placeholder="Song or Video Title"
-                />
-              </div>
+            <form onSubmit={handleUpload} className="space-y-6 max-h-[70vh] overflow-y-auto pr-4 spotify-scrollbar">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <div className="space-y-2">
+                  <label className="text-xs font-bold text-gray-400 uppercase tracking-wider">Title</label>
+                  <input 
+                    type="text" 
+                    required
+                    value={uploadData.title}
+                    onChange={e => setUploadData({...uploadData, title: e.target.value})}
+                    className="w-full bg-black/40 border border-white/10 rounded-xl px-4 py-3 text-sm focus:outline-none focus:border-accent transition-colors"
+                    placeholder="Song or Video Title"
+                  />
+                </div>
 
-              <div className="space-y-2">
-                <label className="text-xs font-bold text-gray-400 uppercase tracking-wider">Artist</label>
-                <input 
-                  type="text" 
-                  required
-                  value={uploadData.artist}
-                  onChange={e => setUploadData({...uploadData, artist: e.target.value})}
-                  className="w-full bg-black/40 border border-white/10 rounded-xl px-4 py-3 text-sm focus:outline-none focus:border-accent transition-colors"
-                  placeholder="Artist Name"
-                />
+                <div className="space-y-2">
+                  <label className="text-xs font-bold text-gray-400 uppercase tracking-wider">Artist</label>
+                  <input 
+                    type="text" 
+                    required
+                    value={uploadData.artist}
+                    onChange={e => setUploadData({...uploadData, artist: e.target.value})}
+                    className="w-full bg-black/40 border border-white/10 rounded-xl px-4 py-3 text-sm focus:outline-none focus:border-accent transition-colors"
+                    placeholder="Artist Name"
+                  />
+                </div>
               </div>
 
               <div className="space-y-2">
@@ -333,7 +371,7 @@ export default function CreatorDashboard() {
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="space-y-2">
                   <label className="text-xs font-bold text-gray-400 uppercase tracking-wider">Type</label>
                   <select 
@@ -346,15 +384,85 @@ export default function CreatorDashboard() {
                   </select>
                 </div>
                 <div className="space-y-2">
+                  <label className="text-xs font-bold text-gray-400 uppercase tracking-wider">Genre</label>
+                  <select 
+                    value={uploadData.genre}
+                    onChange={e => setUploadData({...uploadData, genre: e.target.value})}
+                    className="w-full bg-black/40 border border-white/10 rounded-xl px-4 py-3 text-sm focus:outline-none focus:border-accent transition-colors"
+                  >
+                    <option value="Pop">Pop</option>
+                    <option value="Hip-Hop">Hip-Hop / Rap</option>
+                    <option value="Electronic">Electronic / Bass</option>
+                    <option value="Lo-Fi">Lo-Fi</option>
+                    <option value="Soul">Soul / R&B</option>
+                    <option value="Alt">Alternative</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="space-y-2">
+                <div className="flex items-center justify-between mb-2">
                   <label className="text-xs font-bold text-gray-400 uppercase tracking-wider">Thumbnail URL</label>
+                  <div className="flex items-center gap-2">
+                    <span className="text-[10px] font-bold text-gray-500">Design Type:</span>
+                    <select 
+                      value={canvaDesignType}
+                      onChange={(e) => setCanvaDesignType(e.target.value)}
+                      className="bg-black/20 text-[10px] font-bold py-1 px-2 rounded-lg border border-white/10 focus:outline-none"
+                    >
+                      {CANVA_DESIGN_TYPES.map(t => (
+                        <option key={t.value} value={t.value}>{t.label}</option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+                <div className="flex flex-col sm:flex-row gap-2">
                   <input 
                     type="url" 
                     value={uploadData.thumbnail}
                     onChange={e => setUploadData({...uploadData, thumbnail: e.target.value})}
-                    className="w-full bg-black/40 border border-white/10 rounded-xl px-4 py-3 text-sm focus:outline-none focus:border-accent transition-colors"
-                    placeholder="Optional"
+                    className="flex-1 bg-black/40 border border-white/10 rounded-xl px-4 py-3 text-sm focus:outline-none focus:border-accent transition-colors"
+                    placeholder="Optional image link"
                   />
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      if (!(window as any).Canva) {
+                        alert("Canva SDK not loaded yet. Please try again in a moment.");
+                        return;
+                      }
+                      try {
+                        const api = await (window as any).Canva.DesignButton.initialize({
+                          apiKey: import.meta.env.VITE_CANVA_CLIENT_ID || 'DAXAfBNYHaWC72FM2w6Jvh84R96RfMYP',
+                        });
+                        api.createDesign({
+                          design: {
+                            type: canvaDesignType as any,
+                          },
+                          onDesignPublish: (opts: any) => {
+                            setUploadData(prev => ({ ...prev, thumbnail: opts.exportUrl }));
+                          },
+                        });
+                      } catch (err) {
+                        console.error("Canva Error:", err);
+                      }
+                    }}
+                    className="sm:px-6 py-3 bg-accent text-black rounded-xl text-xs font-black shadow-xl hover:scale-105 transition-all flex items-center justify-center gap-2"
+                  >
+                    <Sparkles className="w-4 h-4" /> Design in Canva
+                  </button>
                 </div>
+              </div>
+
+              <div className="flex items-center gap-3 p-4 bg-white/5 rounded-2xl border border-white/5">
+                <input 
+                  type="checkbox" 
+                  id="explicit"
+                  checked={uploadData.isExplicit}
+                  onChange={e => setUploadData({...uploadData, isExplicit: e.target.checked})}
+                  className="w-5 h-5 accent-accent"
+                />
+                <label htmlFor="explicit" className="text-sm font-bold text-gray-300 cursor-pointer">Contain Explicit Content (18+)</label>
               </div>
 
               {!profile?.creatorJoinFeePaid && (

@@ -1,6 +1,6 @@
 import React from 'react';
 import { useAuth } from '../context/AuthContext';
-import { Crown, Mail, User, Heart, Settings as SettingsIcon, ShieldCheck, Download, Loader2 } from 'lucide-react';
+import { Crown, Mail, User, Heart, Settings as SettingsIcon, ShieldCheck, Loader2 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import TrackCard from '../components/TrackCard';
 import { Track } from '../types';
@@ -33,12 +33,12 @@ export default function Profile({ onPlay }: { onPlay: (track: Track, queue?: Tra
   // Mock favorites for display if real ones aren't available yet
   const favoriteTracks: Track[] = [
     {
-      id: '1',
-      title: 'Midnight City (Slowed + Reverb)',
-      artist: 'AudioXEditz',
+      id: 'demo-2',
+      title: 'Neon Nights',
+      artist: 'AudioX',
       thumbnail: 'https://picsum.photos/seed/music1/400/400',
       youtubeId: 'dQw4w9WgXcQ',
-      duration: '4:20',
+      duration: 'YouTube',
       isPremium: true
     }
   ];
@@ -112,19 +112,11 @@ export default function Profile({ onPlay }: { onPlay: (track: Track, queue?: Tra
         </div>
         <div className="p-6 bg-secondary rounded-2xl border border-white/5">
           <div className="flex items-center gap-3 mb-4">
-            <Download className="w-5 h-5 text-neon-blue" />
-            <h3 className="font-bold">Downloads</h3>
-          </div>
-          <p className="text-2xl font-black mb-1">{profile?.isPremium ? 'Unlimited' : 'None'}</p>
-          <p className="text-xs text-gray-500">Available in high-fidelity</p>
-        </div>
-        <div className="p-6 bg-secondary rounded-2xl border border-white/5">
-          <div className="flex items-center gap-3 mb-4">
             <Crown className="w-5 h-5 text-neon-purple" />
             <h3 className="font-bold">Member Since</h3>
           </div>
           <p className="text-2xl font-black mb-1">April 2026</p>
-          <p className="text-xs text-gray-500">AudioXEditz Community</p>
+          <p className="text-xs text-gray-500">AudioX Community</p>
         </div>
       </div>
 

@@ -7,19 +7,17 @@ import {
   Loader2, 
   ArrowLeft, 
   CheckCircle2, 
-  Share2, 
   Heart,
   Info,
   Disc,
   TrendingUp,
-  Download
 } from 'lucide-react';
 import axios from 'axios';
 import { Track, Artist } from '../types';
+import { getArtistBio } from '../lib/gemini';
 import TrackCard from '../components/TrackCard';
 import { motion } from 'motion/react';
 import { MOCK_TRACKS } from '../constants';
-import { useDownloads } from '../context/DownloadContext';
 
 interface ArtistProfileProps {
   onPlay: (track: Track, queue?: Track[]) => void;
@@ -28,7 +26,6 @@ interface ArtistProfileProps {
 const ArtistProfile: React.FC<ArtistProfileProps> = ({ onPlay }) => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
-  const { downloadAll, downloadingIds } = useDownloads();
   const [artist, setArtist] = useState<Artist | null>(null);
   const [tracks, setTracks] = useState<Track[]>([]);
   const [loading, setLoading] = useState(true);
@@ -49,8 +46,7 @@ const ArtistProfile: React.FC<ArtistProfileProps> = ({ onPlay }) => {
           // Fetch biography from Gemini
           let bio = "Biography not available.";
           try {
-            const bioRes = await axios.get(`/api/artist/bio?name=${encodeURIComponent(item.snippet.title)}`);
-            bio = bioRes.data.bio;
+            bio = await getArtistBio(item.snippet.title);
           } catch (bioErr) {
             console.warn("Failed to fetch bio:", bioErr);
           }
@@ -171,29 +167,29 @@ const ArtistProfile: React.FC<ArtistProfileProps> = ({ onPlay }) => {
             />
           </motion.div>
 
-          <div className="flex-1 text-center md:text-left">
-            <div className="flex items-center justify-center md:justify-start gap-3 mb-2">
-              <span className="px-3 py-1 bg-accent/20 text-accent text-[10px] font-black rounded-full border border-accent/20">
-                VERIFIED ARTIST
-              </span>
-            </div>
-            <h1 className="text-4xl md:text-7xl font-black tracking-tighter mb-4 flex items-center justify-center md:justify-start gap-3">
-              {displayArtist.name}
-              <CheckCircle2 className="w-8 h-8 md:w-10 md:h-10 text-accent fill-current" />
-            </h1>
-            <div className="flex items-center justify-center md:justify-start gap-6 text-sm font-bold text-gray-300">
-              <div className="flex items-center gap-2">
-                <Users className="w-4 h-4 text-accent" />
-                <span>{formatCount(displayArtist.subscribers)} Monthly Listeners</span>
+            <div className="flex-1 text-center md:text-left">
+              <div className="flex items-center justify-center md:justify-start gap-3 mb-2">
+                <span className="px-3 py-1 bg-accent/20 text-accent text-[10px] font-black rounded-full border border-accent/20">
+                  VERIFIED ARTIST
+                </span>
               </div>
-              {displayArtist.viewCount && (
-                <div className="hidden sm:flex items-center gap-2">
-                  <TrendingUp className="w-4 h-4 text-accent" />
-                  <span>{formatCount(displayArtist.viewCount)} Total Plays</span>
+              <h1 className="text-3xl sm:text-4xl md:text-7xl font-black tracking-tighter mb-4 flex items-center justify-center md:justify-start gap-3">
+                {displayArtist.name}
+                <CheckCircle2 className="w-6 h-6 sm:w-8 sm:h-8 md:w-10 md:h-10 text-accent fill-current" />
+              </h1>
+              <div className="flex flex-col sm:flex-row items-center justify-center md:justify-start gap-4 sm:gap-6 text-sm font-bold text-gray-300">
+                <div className="flex items-center gap-2">
+                  <Users className="w-4 h-4 text-accent" />
+                  <span>{formatCount(displayArtist.subscribers)} Monthly Listeners</span>
                 </div>
-              )}
+                {displayArtist.viewCount && (
+                  <div className="flex items-center gap-2">
+                    <TrendingUp className="w-4 h-4 text-accent" />
+                    <span>{formatCount(displayArtist.viewCount)} Total Plays</span>
+                  </div>
+                )}
+              </div>
             </div>
-          </div>
         </div>
       </div>
 
@@ -206,19 +202,8 @@ const ArtistProfile: React.FC<ArtistProfileProps> = ({ onPlay }) => {
         >
           <Play className="w-6 h-6 fill-current" /> Play All
         </button>
-        <button 
-          onClick={() => downloadAll(tracks)}
-          disabled={tracks.length === 0 || downloadingIds.size > 0}
-          className="w-full md:w-auto px-10 py-4 bg-white/5 border border-white/10 text-white font-black rounded-full hover:bg-white/10 transition-all flex items-center justify-center gap-2 active:scale-95 disabled:opacity-50"
-        >
-          {downloadingIds.size > 0 ? <Loader2 className="w-6 h-6 animate-spin" /> : <Download className="w-6 h-6" />}
-          Download All
-        </button>
         <button className="p-4 bg-white/5 border border-white/10 rounded-full hover:bg-white/10 transition-all">
           <Heart className="w-6 h-6" />
-        </button>
-        <button className="p-4 bg-white/5 border border-white/10 rounded-full hover:bg-white/10 transition-all">
-          <Share2 className="w-6 h-6" />
         </button>
       </div>
 

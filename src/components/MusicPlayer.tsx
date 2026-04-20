@@ -1,9 +1,9 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Play, Pause, SkipBack, SkipForward, Repeat, Shuffle, Volume2, Volume1, VolumeX, Maximize2, Heart, Download, Plus, Minus, Loader2, CheckCircle2 } from 'lucide-react';
+import { Play, Pause, Maximize2, Heart, Volume2, Volume1, VolumeX, Plus, Minus, Shuffle, SkipBack, SkipForward, Repeat } from 'lucide-react';
 import { cn } from '../lib/utils';
 import { Track } from '../types';
-import { useDownloads } from '../context/DownloadContext';
+import { useAuth } from '../context/AuthContext';
 
 interface MusicPlayerProps {
   currentTrack: Track | null;
@@ -14,15 +14,13 @@ interface MusicPlayerProps {
   onSeek: (amount: number) => void;
   volume: number;
   onVolumeChange: (volume: number) => void;
-  onNext: () => void;
-  onPrevious: () => void;
-  isLooping: boolean;
-  onToggleLoop: () => void;
-  isShuffled: boolean;
-  onToggleShuffle: () => void;
-  isAutoplay: boolean;
-  onToggleAutoplay: () => void;
   duration: number;
+  onNext?: () => void;
+  onPrevious?: () => void;
+  isShuffled?: boolean;
+  onToggleShuffle?: () => void;
+  isLooping?: boolean;
+  onToggleLoop?: () => void;
 }
 
 export default function MusicPlayer({ 
@@ -34,36 +32,20 @@ export default function MusicPlayer({
   onSeek,
   volume,
   onVolumeChange,
+  duration,
   onNext,
   onPrevious,
-  isLooping,
-  onToggleLoop,
   isShuffled,
   onToggleShuffle,
-  isAutoplay,
-  onToggleAutoplay,
-  duration
+  isLooping,
+  onToggleLoop
 }: MusicPlayerProps) {
   const navigate = useNavigate();
-  const { downloadTrack, isDownloaded, removeDownload, downloadingIds } = useDownloads();
-
+  const { profile, toggleFavorite } = useAuth();
+  
   if (!currentTrack) return null;
 
-  const downloaded = isDownloaded(currentTrack.id);
-  const isDownloading = downloadingIds.has(currentTrack.id);
-
-  const handleDownload = async (e: React.MouseEvent) => {
-    e.stopPropagation();
-    if (downloaded) {
-      await removeDownload(currentTrack.id);
-      return;
-    }
-    try {
-      await downloadTrack(currentTrack);
-    } catch (error) {
-      console.error("Download failed:", error);
-    }
-  };
+  const isFavorite = profile?.favorites?.includes(currentTrack.id);
 
   const formatTime = (seconds: number) => {
     const mins = Math.floor(seconds / 60);
@@ -111,23 +93,6 @@ export default function MusicPlayer({
             {currentTrack.artist}
           </p>
         </div>
-        <button 
-          onClick={handleDownload}
-          disabled={isDownloading}
-          className={cn(
-            "ml-2 p-2 rounded-full transition-all",
-            downloaded ? "text-neon-blue" : "text-gray-400 hover:text-white"
-          )}
-          title={downloaded ? "Remove Download" : "Download for Offline"}
-        >
-          {isDownloading ? (
-            <Loader2 className="w-4 h-4 animate-spin" />
-          ) : downloaded ? (
-            <CheckCircle2 className="w-4 h-4" />
-          ) : (
-            <Download className="w-4 h-4" />
-          )}
-        </button>
       </div>
 
       {/* Controls */}
@@ -135,41 +100,58 @@ export default function MusicPlayer({
         <div className="flex items-center gap-4 md:gap-6">
           <button 
             onClick={onToggleShuffle}
-            className={cn("hidden sm:block transition-colors", isShuffled ? "text-accent" : "text-gray-400 hover:text-white")}
+            className={cn(
+              "hidden md:block transition-colors",
+              isShuffled ? "text-accent" : "text-gray-400 hover:text-white"
+            )}
             title="Shuffle"
           >
             <Shuffle className="w-4 h-4" />
           </button>
-          <button 
-            onClick={onToggleAutoplay}
-            className={cn("hidden sm:block transition-colors", isAutoplay ? "text-accent" : "text-gray-400 hover:text-white")}
-            title={isAutoplay ? "Autoplay On" : "Autoplay Off"}
-          >
-            <Play className="w-4 h-4" />
-          </button>
+          
           <button 
             onClick={onPrevious}
-            className="hidden sm:block text-gray-400 hover:text-white transition-colors"
+            className="text-gray-400 hover:text-white transition-colors"
+            title="Previous"
           >
             <SkipBack className="w-5 h-5 fill-current" />
           </button>
+
           <button 
             onClick={onPlayPause}
-            className="w-10 h-10 md:w-8 md:h-8 bg-white rounded-full flex items-center justify-center hover:scale-105 transition-transform"
+            className="w-12 h-12 md:w-10 md:h-10 bg-white rounded-full flex items-center justify-center hover:scale-105 transition-transform shadow-[0_0_20px_rgba(255,255,255,0.2)]"
           >
             {isPlaying ? <Pause className="w-6 h-6 md:w-5 md:h-5 text-black fill-current" /> : <Play className="w-6 h-6 md:w-5 md:h-5 text-black fill-current ml-0.5" />}
           </button>
+
           <button 
             onClick={onNext}
             className="text-gray-400 hover:text-white transition-colors"
+            title="Next"
           >
             <SkipForward className="w-5 h-5 fill-current" />
           </button>
+
           <button 
             onClick={onToggleLoop}
-            className={cn("hidden sm:block transition-colors", isLooping ? "text-accent" : "text-gray-400 hover:text-white")}
+            className={cn(
+              "hidden md:block transition-colors",
+              isLooping ? "text-accent" : "text-gray-400 hover:text-white"
+            )}
+            title="Repeat"
           >
             <Repeat className="w-4 h-4" />
+          </button>
+
+          <button 
+            onClick={() => toggleFavorite(currentTrack.id)}
+            className={cn(
+              "transition-all hover:scale-110 active:scale-95 ml-2 md:ml-4",
+              isFavorite ? "text-accent" : "text-gray-400 hover:text-white"
+            )}
+            title={isFavorite ? "Unlike" : "Like"}
+          >
+            <Heart className={cn("w-6 h-6", isFavorite && "fill-current")} />
           </button>
         </div>
         
@@ -218,7 +200,7 @@ export default function MusicPlayer({
             <Plus className="w-4 h-4" />
           </button>
         </div>
-        <button className="text-gray-400 hover:text-white transition-colors"><Maximize2 className="w-4 h-4" /></button>
+        <button className="text-gray-400 hover:text-white transition-colors" onClick={onExpand}><Maximize2 className="w-4 h-4" /></button>
       </div>
     </footer>
   );

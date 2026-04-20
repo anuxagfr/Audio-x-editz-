@@ -118,6 +118,15 @@ service cloud.firestore {
              data.youtubeId is string;
     }
 
+    function isValidNotification(data) {
+      return data.keys().hasAll(['id', 'userId', 'title', 'message', 'read']) &&
+             data.id is string &&
+             data.userId is string &&
+             data.title is string && data.title.size() < 200 &&
+             data.message is string && data.message.size() < 1000 &&
+             data.read is bool;
+    }
+
     // ===============================================================
     // Rules
     // ===============================================================
@@ -125,10 +134,11 @@ service cloud.firestore {
     match /users/{userId} {
       allow read: if isOwner(userId) || isAdmin();
       allow create: if isAuthenticated() && isValidUser(request.resource.data) && 
-                      request.resource.data.isPremium == false &&
-                      request.resource.data.isCreator == false;
+                      request.resource.data.get('isPremium', false) == false &&
+                      request.resource.data.get('isCreator', false) == false;
       allow update: if isOwner(userId) && isValidUser(request.resource.data) && 
-                      request.resource.data.isPremium == resource.data.isPremium; // Can't change premium status
+                      request.resource.data.get('isPremium', resource.data.isPremium) == resource.data.isPremium &&
+                      request.resource.data.get('role', resource.data.get('role', 'user')) == resource.data.get('role', 'user');
       allow update: if isAdmin();
     }
 
@@ -147,6 +157,14 @@ service cloud.firestore {
     match /tracks/{trackId} {
       allow read: if true; // Tracks are public
       allow write: if isAdmin();
+    }
+
+    match /notifications/{notificationId} {
+      allow read: if isAuthenticated() && resource.data.userId == request.auth.uid;
+      allow update: if isAuthenticated() && resource.data.userId == request.auth.uid && 
+                      request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read']);
+      allow create: if isAuthenticated() && request.resource.data.userId == request.auth.uid && isValidNotification(request.resource.data);
+      allow delete: if isAdmin();
     }
 
     match /playlists/{playlistId} {

@@ -1,5 +1,5 @@
 import React from 'react';
-import { Home, Search, Library, User, Users, Youtube, ShieldAlert } from 'lucide-react';
+import { Home, Search, Library, User, Users, ShieldAlert } from 'lucide-react';
 import { Link, useLocation } from 'react-router-dom';
 import { cn } from '../lib/utils';
 import { useAuth } from '../context/AuthContext';
@@ -11,7 +11,6 @@ export default function MobileNav() {
   const navItems = [
     { icon: Home, label: 'Home', to: '/' },
     { icon: Search, label: 'Search', to: '/search' },
-    { icon: Youtube, label: 'Downloader', to: '/downloader' },
     { icon: Library, label: 'Library', to: '/library' },
     { icon: User, label: 'Profile', to: '/profile' },
   ];

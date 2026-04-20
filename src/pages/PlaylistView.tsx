@@ -1,17 +1,15 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { usePlaylists } from '../context/PlaylistContext';
-import { useDownloads } from '../context/DownloadContext';
 import { Track } from '../types';
 import TrackCard from '../components/TrackCard';
-import { Music, Trash2, Play, Clock, Loader2, Edit2, Check, X, Download } from 'lucide-react';
+import { Music, Trash2, Play, Clock, Loader2, Edit2, Check, X } from 'lucide-react';
 import axios from 'axios';
 
 export default function PlaylistView({ onPlay }: { onPlay: (track: Track, queue?: Track[]) => void }) {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const { playlists, deletePlaylist, removeFromPlaylist, updatePlaylist } = usePlaylists();
-  const { downloadAll, downloadingIds } = useDownloads();
   const [playlist, setPlaylist] = useState(playlists.find(p => p.id === id));
   const [tracks, setTracks] = useState<Track[]>([]);
   const [loading, setLoading] = useState(true);
@@ -159,14 +157,6 @@ export default function PlaylistView({ onPlay }: { onPlay: (track: Track, queue?
               className="w-full md:w-auto px-8 py-3 bg-accent text-black font-black rounded-full hover:scale-105 transition-all shadow-[0_10px_40px_rgba(var(--accent-rgb),0.3)] flex items-center justify-center gap-2 active:scale-95 disabled:opacity-50 disabled:hover:scale-100 disabled:cursor-not-allowed"
             >
               <Play className="w-5 h-5 fill-current" /> Play All
-            </button>
-            <button 
-              onClick={() => downloadAll(tracks)}
-              disabled={tracks.length === 0 || downloadingIds.size > 0}
-              className="w-full md:w-auto px-8 py-3 bg-white/5 border border-white/10 text-white font-black rounded-full hover:bg-white/10 transition-all flex items-center justify-center gap-2 active:scale-95 disabled:opacity-50"
-            >
-              {downloadingIds.size > 0 ? <Loader2 className="w-5 h-5 animate-spin" /> : <Download className="w-5 h-5" />}
-              Download All
             </button>
             <div className="flex items-center gap-4 text-sm text-gray-400 font-medium">
               <span>{tracks.length} tracks</span>

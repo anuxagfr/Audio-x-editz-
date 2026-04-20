@@ -1,5 +1,5 @@
 {
-  "name": "AudioXEditz",
-  "description": "Professional music streaming and high-quality download platform for AudioXEditz, featuring YouTube integration and premium subscriptions.",
-  "requestFramePermissions": []
+  "name": "AudioX",
+  "description": "Premium immersive music streaming platform featuring high-fidelity audio, curated atmospheric collections, and global chart integration under the AudioX brand.",
+  "requestFramePermissions": ["autoplay"]
 }

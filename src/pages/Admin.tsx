@@ -18,9 +18,12 @@ import {
   Trash2,
   Copy,
   Check,
-  Save
+  Save,
+  ShieldAlert
 } from 'lucide-react';
 import { db, auth } from '../firebase';
+import { useAuth } from '../context/AuthContext';
+import { useNavigate } from 'react-router-dom';
 import { 
   collection, 
   query, 
@@ -59,6 +62,8 @@ interface ActivationCode {
 }
 
 export default function Admin() {
+  const { isAdmin: isSystemAdmin, loading: authLoading } = useAuth();
+  const navigate = useNavigate();
   const [activeTab, setActiveTab] = useState<'analytics' | 'requests' | 'codes' | 'users' | 'creators' | 'settings'>('analytics');
   const [users, setUsers] = useState<UserProfile[]>([]);
   const [requests, setRequests] = useState<ActivationRequest[]>([]);
@@ -76,6 +81,11 @@ export default function Admin() {
   const [copiedCode, setCopiedCode] = useState<string | null>(null);
 
   useEffect(() => {
+    if (!isSystemAdmin) {
+      setLoading(false);
+      return;
+    }
+    
     const unsubUsers = onSnapshot(collection(db, 'users'), (snapshot) => {
       setUsers(snapshot.docs.map(doc => ({ ...doc.data() } as UserProfile)));
     });
@@ -100,13 +110,13 @@ export default function Admin() {
     });
 
     return () => {
-      unsubUsers();
-      unsubRequests();
-      unsubCodes();
-      unsubChannels();
-      unsubSettings();
+      if (unsubUsers) unsubUsers();
+      if (unsubRequests) unsubRequests();
+      if (unsubCodes) unsubCodes();
+      if (unsubChannels) unsubChannels();
+      if (unsubSettings) unsubSettings();
     };
-  }, []);
+  }, [isSystemAdmin]);
 
   const handleSaveSettings = async () => {
     setIsSavingSettings(true);
@@ -189,10 +199,27 @@ export default function Admin() {
     { label: 'Active Codes', value: codes.filter(c => !c.isUsed).length, icon: Ticket, color: 'text-green-500' },
   ];
 
-  if (loading) {
+  if (authLoading || (isSystemAdmin && loading)) {
     return (
       <div className="flex items-center justify-center h-full">
         <Loader2 className="w-8 h-8 animate-spin text-accent" />
+      </div>
+    );
+  }
+
+  if (!isSystemAdmin) {
+    return (
+      <div className="flex flex-col items-center justify-center h-full p-8 text-center max-w-md mx-auto">
+        <div className="w-20 h-20 bg-red-500/10 rounded-full flex items-center justify-center mb-6">
+          <ShieldAlert className="w-10 h-10 text-red-500" />
+        </div>
+        <h1 className="text-3xl font-black tracking-tighter mb-4">Access Denied</h1>
+        <p className="text-gray-400 mb-8">
+          This area is restricted to platform administrators only. If you believe this is an error, please contact support.
+        </p>
+        <button onClick={() => navigate('/')} className="px-10 py-4 bg-white text-black font-black rounded-full hover:scale-105 transition-all">
+          Return Home
+        </button>
       </div>
     );
   }

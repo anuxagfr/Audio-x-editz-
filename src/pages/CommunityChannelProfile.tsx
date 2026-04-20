@@ -17,7 +17,6 @@ import {
   Loader2, 
   ArrowLeft, 
   CheckCircle2, 
-  Share2, 
   Heart,
   Info,
   Disc,
@@ -170,9 +169,6 @@ const CommunityChannelProfile: React.FC<CommunityChannelProfileProps> = ({ onPla
         </button>
         <button className="p-4 bg-white/5 border border-white/10 rounded-full hover:bg-white/10 transition-all">
           <Heart className="w-6 h-6" />
-        </button>
-        <button className="p-4 bg-white/5 border border-white/10 rounded-full hover:bg-white/10 transition-all">
-          <Share2 className="w-6 h-6" />
         </button>
       </div>
 
